@@ -1,3 +1,107 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#14283d"><link rel="manifest" href="manifest.json"><title>Lex Jurídica</title><style>
-*{box-sizing:border-box}body{margin:0;font:16px system-ui;background:var(--bg);color:var(--fg);--bg:#f3f5f8;--fg:#172b40;--card:white;--line:#dbe2e9}body.dark{--bg:#101923;--fg:#e6edf5;--card:#1c2a39;--line:#35465a}header{background:#14283d;color:white;padding:24px}header div,main{max-width:1000px;margin:auto}h1{margin:0;font-size:29px}header p{margin:6px 0;color:#c6d3df}main{padding:20px}button,input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card);color:var(--fg)}button{cursor:pointer}button.primary{background:#176b78;color:white;border:0}button:disabled{opacity:.5}nav,.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}nav{margin:16px 0}.panel,.tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.tile{text-align:left;margin:0;min-height:100px}.tile strong{display:block;font-size:18px;margin-bottom:8px}input[type=search],textarea{width:100%}textarea{min-height:100px}small{opacity:.75}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65}a{color:#188b9c}details{margin:12px 0}label{display:block;margin:8px 0}#status{min-height:24px} .doc{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:12px 0}.doc span{flex:1;min-width:150px}h2{font-size:21px} </style></head><body><header><div><h1>⚖ Lex Jurídica</h1><p>Biblioteca jurídica inteligente</p></div></header><main><nav><button id="home">Inicio</button><button id="fav">Favoritos</button><button id="hist">Historial</button><button id="theme">◐ Tema</button><button id="sync">↻ Sincronizar</button></nav><div id="status" role="status"></div><input id="filter" type="search" placeholder="Buscar documentos o materias"><h2>Materias</h2><div id="subjects" class="grid"></div><h2 id="heading">Documentos</h2><div class="panel" id="docs"></div><section class="panel"><h2>Asistente jurídico</h2><small>Selecciona hasta cinco documentos. Las consultas utilizan fragmentos relevantes, no necesariamente el texto completo.</small><p id="selection"></p><textarea id="question" placeholder="Ej. ¿Qué establece el artículo 185?"></textarea><div class="row"><button class="primary" data-action="ask">Consultar IA</button><button data-action="summary">Resumir</button><button data-action="compare">Comparar</button><button data-action="search">Buscar texto</button></div></section><section class="panel" id="result" hidden><h2>Resultado</h2><div id="answer"></div><div id="sources"></div></section><small>Herramienta documental. Verifica el texto original, su vigencia y sus modificaciones.</small></main><script>
-const API='PEGA_AQUI_URL_WEB_APP';const $=id=>document.getElementById(id);let files=[],selected=new Set(),subject='',mode='all',busy=false;function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}let favorites=new Set(load('lexFav',[])),history=load('lexHistory',[]);function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}function node(tag,text,parent){let n=document.createElement(tag);n.textContent=text;parent.append(n);return n}function btn(text,parent,fn){let n=node('button',text,parent);n.onclick=fn;return n}async function api(data){if(!API.startsWith('https://'))throw Error('Configura la URL de Apps Script en index.html');let r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(data)});let j=await r.json();if(!j.ok)throw Error(j.error);return j}function render(){let query=$('filter').value.toLowerCase();$('subjects').replaceChildren();for(let s of [...new Set(files.map(f=>f.subject))].sort()){let b=btn('', $('subjects'),()=>{subject=s;mode='all';render()});b.className='tile';node('strong',s,b);node('small',files.filter(f=>f.subject===s).length+' documentos',b)}$('heading').textContent=mode==='fav'?'Favoritos':subject||'Documentos';$('docs').replaceChildren();for(let f of files.filter(f=>(mode==='fav'?favorites.has(f.id):!subject||f.subject===subject)&& (f.name+' '+f.subject).toLowerCase().includes(query))){let d=node('div','',$('docs'));d.className='doc';let c=node('input','',d);c.type='checkbox';c.checked=selected.has(f.id);c.setAttribute('aria-label','Seleccionar '+f.name);c.onchange=()=>{if(c.checked&&selected.size>=5){c.checked=false;return}c.checked?selected.add(f.id):selected.delete(f.id);update()};node('span',f.name,d);btn(favorites.has(f.id)?'★':'☆',d,()=>{favorites.has(f.id)?favorites.delete(f.id):favorites.add(f.id);save('lexFav',[...favorites]);render()});btn('Leer',d,()=>run('read',[f.id]));let a=node('a','Original',d);a.href=f.url;a.target='_blank';a.rel='noopener noreferrer'}update()}function update(){$('selection').textContent=selected.size+' seleccionados'}async function sync(){try{$('status').textContent='Sincronizando…';files=(await api({action:'catalog'})).files;selected=new Set([...selected].filter(id=>files.some(f=>f.id===id)));render();$('status').textContent=files.length+' documentos disponibles'}catch(e){$('status').textContent=e.message}}function show(j){$('result').hidden=false;$('answer').replaceChildren();$('sources').replaceChildren();node('pre',j.answer||j.text|| (j.sources?.length?'Coincidencias encontradas':'Sin coincidencias'),$('answer'));if(j.partial||j.truncated)node('p','Resultado parcial: consulta el original para revisar el contenido completo.',$('answer'));for(let s of j.sources||[]){let d=node('details','',$('sources'));node('summary',s.ref+' · '+s.name+' · fragmento '+s.part,d);node('pre',s.text,d)}$('result').scrollIntoView({behavior:'smooth'})}async function run(action,ids=[...selected]){if(busy)return;if(!ids.length)return alert('Selecciona documentos');if(action==='compare'&&ids.length<2)return alert('Selecciona al menos dos');if(['ask','search'].includes(action)&&!$('question').value.trim())return alert('Escribe tu consulta');busy=true;$('status').textContent='Procesando…';try{let j=await api({action,ids,question:$('question').value});show(j);if(j.answer){history.unshift({question:$('question').value||action,answer:j.answer,sources:j.sources,partial:j.partial});history=history.slice(0,15);save('lexHistory',history)}$('status').textContent='Listo'}catch(e){$('status').textContent=e.message}finally{busy=false}}document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>run(b.dataset.action));$('filter').oninput=render;$('sync').onclick=sync;$('home').onclick=()=>{subject='';mode='all';render()};$('fav').onclick=()=>{mode='fav';render()};$('hist').onclick=()=>{$('result').hidden=false;$('answer').replaceChildren();$('sources').replaceChildren();for(let h of history)btn(h.question,$('answer'),()=>show(h));if(!history.length)node('p','Sin consultas guardadas',$('answer'))};$('theme').onclick=()=>{document.body.classList.toggle('dark');save('lexDark',document.body.classList.contains('dark'))};if(load('lexDark',false))document.body.classList.add('dark');if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});sync();</script></body></html>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#14283d">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Lex Jurídica">
+
+    <title>Lex Jurídica</title>
+
+    <link rel="icon" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <link rel="manifest" href="./manifest.json">
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100dvh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #14283d;
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            padding: 24px;
+            text-align: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 380px;
+        }
+
+        img {
+            width: 110px;
+            height: 110px;
+            border-radius: 25px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            font-size: 34px;
+            margin: 10px 0;
+        }
+
+        p {
+            color: #b8c8d9;
+            line-height: 1.6;
+        }
+
+        .button {
+            display: block;
+            background: white;
+            color: #14283d;
+            text-decoration: none;
+            padding: 17px;
+            border-radius: 14px;
+            font-weight: 700;
+            margin-top: 30px;
+        }
+
+        .private {
+            font-size: 13px;
+            margin-top: 20px;
+            opacity: .7;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <img src="./icon-192.png" alt="Lex Jurídica">
+
+        <h1>Lex Jurídica</h1>
+
+        <p>Biblioteca jurídica inteligente</p>
+
+        <a class="button" id="access">
+            Acceder a mi biblioteca
+        </a>
+
+        <p class="private">
+            🔒 Acceso privado mediante Google
+        </p>
+
+    </div>
+
+    <script>
+        const APP_URL = "https://script.google.com/macros/s/AKfycbxFdyNS0IXBVd2ePqM23vk4WEFboJvGkc9r_mfcxHxvqgKO50qkMWxNgS_t71GqijG-/exec";
+
+        document.getElementById("access").href = APP_URL;
+
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("./sw.js")
+                .catch(console.error);
+        }
+    </script>
+
+</body>
+</html>
