@@ -1,4 +1,4 @@
-const CACHE = 'lex-shell-v5';
+const CACHE = 'lex-shell-v6';
 
 const SHELL = [
   './',
