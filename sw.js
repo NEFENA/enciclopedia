@@ -1,4 +1,4 @@
-const CACHE = 'lex-shell-v3';
+const CACHE = 'lex-shell-v4';
 
 const SHELL = [
     './',
@@ -20,7 +20,7 @@ self.addEventListener('activate', e => {
     e.waitUntil(
         caches.keys()
             .then(keys => Promise.all(
-                keys.filter(k => 
+                keys.filter(k =>
                     k.startsWith('lex-') && k !== CACHE
                 ).map(k => caches.delete(k))
             ))
